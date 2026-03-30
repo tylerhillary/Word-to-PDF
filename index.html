@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Radius — Document Converter</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      html { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; }
+    </style>
+  </head>
+  <body class="bg-slate-50 min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-3xl">
+      <header class="flex items-center justify-between mb-8">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-sky-600 flex items-center justify-center shadow-md">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="12" cy="12" r="10" fill="white" opacity="0.06"/>
+              <path d="M6 12a6 6 0 0112 0" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+            </svg>
+          </div>
+          <div>
+            <div class="text-lg font-semibold text-slate-800">Radius</div>
+            <div class="text-xs text-slate-500">Document Conversion</div>
+          </div>
+        </div>
+        <nav class="hidden sm:flex items-center gap-6 text-sm text-slate-600">
+          <a href="#" class="hover:text-slate-800">Products</a>
+          <a href="#" class="hover:text-slate-800">Docs</a>
+          <a href="#" class="hover:text-slate-800">Contact</a>
+        </nav>
+      </header>
+
+      <main class="bg-white shadow-lg rounded-2xl p-8">
+        <div class="sm:flex sm:items-center sm:justify-between mb-6">
+          <div>
+            <h1 class="text-2xl font-semibold text-slate-800">Convert documents fast — stay focused</h1>
+            <p class="text-sm text-slate-500 mt-1">Securely convert between Word and PDF with a clean, simple interface.</p>
+          </div>
+          <div class="mt-4 sm:mt-0 flex gap-2">
+            <button id="mode-w2p" class="px-4 py-2 rounded-full bg-sky-600 text-white shadow">Word → PDF</button>
+            <button id="mode-p2w" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700">PDF → Word</button>
+          </div>
+        </div>
+
+        <div id="drop" class="border border-slate-200 rounded-xl p-6 text-center transition-shadow hover:shadow-md">
+          <p id="drop-text" class="text-slate-600">Drag & drop a file here, or <button id="browse" class="text-sky-600 underline">browse</button></p>
+          <input id="file" type="file" class="hidden" />
+        </div>
+
+        <div class="mt-5 sm:flex sm:items-center sm:justify-between">
+          <div id="status" class="text-sm text-slate-600">No file selected</div>
+          <div class="mt-3 sm:mt-0">
+            <button id="convert" class="px-5 py-2 bg-emerald-600 text-white rounded-full shadow disabled:opacity-60">Convert</button>
+          </div>
+        </div>
+
+        <div id="result" class="mt-4 hidden rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
+          <span class="font-medium">Conversion complete.</span>
+          <a id="download" class="ml-3 text-sky-600 underline" href="#">Download</a>
+        </div>
+
+        <div id="spinner" class="mt-4 hidden text-center">
+          <svg class="animate-spin h-10 w-10 text-sky-600 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+          </svg>
+        </div>
+      </main>
+
+      <footer class="text-center text-xs text-slate-400 mt-6">© Radius — Secure, simple conversions</footer>
+    </div>
+
+    <script>
+      const fileInput = document.getElementById('file')
+      const drop = document.getElementById('drop')
+      const dropText = document.getElementById('drop-text')
+      const browse = document.getElementById('browse')
+      const status = document.getElementById('status')
+      const convertBtn = document.getElementById('convert')
+      const spinner = document.getElementById('spinner')
+      const result = document.getElementById('result')
+      const download = document.getElementById('download')
+      const modeW2P = document.getElementById('mode-w2p')
+      const modeP2W = document.getElementById('mode-p2w')
+
+      let mode = 'w2p' // default
+      let currentFile = null
+
+      function setMode(m) {
+        mode = m
+        if (m === 'w2p') {
+          modeW2P.classList.add('bg-sky-600','text-white')
+          modeW2P.classList.remove('bg-slate-100','text-slate-700')
+          modeP2W.classList.remove('bg-sky-600','text-white')
+          modeP2W.classList.add('bg-slate-100','text-slate-700')
+          dropText.innerHTML = 'Drag & drop a .docx file here, or <button id="browse" class="text-sky-600 underline">browse</button>'
+        } else {
+          modeP2W.classList.add('bg-sky-600','text-white')
+          modeP2W.classList.remove('bg-slate-100','text-slate-700')
+          modeW2P.classList.remove('bg-sky-600','text-white')
+          modeW2P.classList.add('bg-slate-100','text-slate-700')
+          dropText.innerHTML = 'Drag & drop a .pdf file here, or <button id="browse" class="text-sky-600 underline">browse</button>'
+        }
+        document.getElementById('browse').onclick = () => fileInput.click()
+      }
+
+      setMode('w2p')
+
+      modeW2P.onclick = () => setMode('w2p')
+      modeP2W.onclick = () => setMode('p2w')
+
+      drop.addEventListener('dragover', (e) => {
+        e.preventDefault(); drop.classList.add('border-blue-400')
+      })
+      drop.addEventListener('dragleave', (e) => {
+        drop.classList.remove('border-blue-400')
+      })
+      drop.addEventListener('drop', (e) => {
+        e.preventDefault(); drop.classList.remove('border-blue-400')
+        const f = e.dataTransfer.files[0]
+        handleFile(f)
+      })
+
+      browse.onclick = () => fileInput.click()
+      fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]))
+
+      function handleFile(f) {
+        if (!f) return
+        const allowed = mode === 'w2p' ? '.docx' : '.pdf'
+        if (!f.name.toLowerCase().endsWith(allowed)) {
+          alert('Please upload a ' + allowed + ' file')
+          return
+        }
+        currentFile = f
+        status.textContent = f.name
+        result.classList.add('hidden')
+      }
+
+      convertBtn.addEventListener('click', async () => {
+        if (!currentFile) { alert('No file selected'); return }
+        spinner.classList.remove('hidden')
+        convertBtn.disabled = true
+        status.textContent = 'Converting...'
+        const form = new FormData()
+        form.append('file', currentFile)
+        const endpoint = mode === 'w2p' ? '/convert/word-to-pdf' : '/convert/pdf-to-word'
+        try {
+          const res = await fetch(endpoint, { method: 'POST', body: form })
+          if (!res.ok) {
+            const err = await res.json().catch(()=>null)
+            throw new Error(err?.detail || 'Conversion failed')
+          }
+          const blob = await res.blob()
+          const url = URL.createObjectURL(blob)
+          const cd = res.headers.get('content-disposition') || ''
+          let fname = 'converted'
+          const m = cd.match(/filename\*=UTF-8''(.+)$|filename="?([^";]+)"?/) || []
+          if (m[1]) fname = decodeURIComponent(m[1])
+          else if (m[2]) fname = m[2]
+
+          download.href = url
+          download.download = fname
+          download.textContent = 'Download ' + fname
+          result.classList.remove('hidden')
+          status.textContent = 'Ready'
+        } catch (err) {
+          alert(err.message || 'Conversion error')
+          status.textContent = 'Error'
+        } finally {
+          spinner.classList.add('hidden')
+          convertBtn.disabled = false
+        }
+      })
+    </script>
+  </body>
+</html>

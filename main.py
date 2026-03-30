@@ -1,0 +1,148 @@
+import os
+import platform
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def convert_docx_to_pdf(input_path: str, output_path: str) -> None:
+    system = platform.system()
+    # Try docx2pdf on Windows if available
+    if system == "Windows":
+        try:
+            from docx2pdf import convert
+
+            convert(input_path, output_path)
+            return
+        except Exception:
+            pass
+
+    # Fallback to LibreOffice (soffice) for headless conversion
+    outdir = str(Path(output_path).parent)
+    try:
+        subprocess.run([
+            "soffice",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            outdir,
+            input_path,
+        ], check=True)
+    except Exception as e:
+        raise RuntimeError("Failed to convert DOCX to PDF: %s" % e)
+
+    # Move generated PDF to expected output_path
+    stem = Path(input_path).stem
+    generated = Path(outdir) / (stem + ".pdf")
+    if not generated.exists():
+        # LibreOffice may produce different name casing; search for any pdfs
+        matches = list(Path(outdir).glob(stem + "*.pdf"))
+        if matches:
+            generated = matches[0]
+    if not generated.exists():
+        raise RuntimeError("Conversion produced no output PDF")
+    shutil.move(str(generated), output_path)
+
+
+def convert_pdf_to_docx(input_path: str, output_path: str) -> None:
+    try:
+        from pdf2docx import Converter
+
+        cv = Converter(input_path)
+        cv.convert(output_path, start=0, end=None)
+        cv.close()
+    except Exception as e:
+        raise RuntimeError("Failed to convert PDF to DOCX: %s" % e)
+
+
+@app.get("/")
+async def homepage():
+    here = Path(__file__).parent
+    index_file = here / "index.html"
+    if not index_file.exists():
+        return HTMLResponse("<h1>Index not found</h1>")
+    return FileResponse(index_file, media_type="text/html")
+
+
+@app.post("/convert/word-to-pdf")
+async def word_to_pdf(file: UploadFile = File(...)):
+    filename = file.filename or "upload.docx"
+    if not filename.lower().endswith(".docx"):
+        raise HTTPException(status_code=400, detail="Only .docx files allowed")
+
+    tmp_in = tempfile.NamedTemporaryFile(delete=False, suffix=".docx")
+    try:
+        contents = await file.read()
+        tmp_in.write(contents)
+        tmp_in.flush()
+        tmp_in.close()
+
+        tmp_out_path = tmp_in.name[:-5] + ".pdf"
+        try:
+            convert_docx_to_pdf(tmp_in.name, tmp_out_path)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+        return FileResponse(
+            tmp_out_path,
+            media_type="application/pdf",
+            filename=Path(filename).with_suffix(".pdf").name,
+        )
+    finally:
+        try:
+            os.unlink(tmp_in.name)
+        except Exception:
+            pass
+
+
+@app.post("/convert/pdf-to-word")
+async def pdf_to_word(file: UploadFile = File(...)):
+    filename = file.filename or "upload.pdf"
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only .pdf files allowed")
+
+    tmp_in = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf")
+    try:
+        contents = await file.read()
+        tmp_in.write(contents)
+        tmp_in.flush()
+        tmp_in.close()
+
+        tmp_out_path = tmp_in.name[:-4] + ".docx"
+        try:
+            convert_pdf_to_docx(tmp_in.name, tmp_out_path)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+        return FileResponse(
+            tmp_out_path,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename=Path(filename).with_suffix(".docx").name,
+        )
+    finally:
+        try:
+            os.unlink(tmp_in.name)
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
